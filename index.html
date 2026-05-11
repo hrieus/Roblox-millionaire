@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover">
+  <title>Roblox百万问答挑战 · 钱包 · 商店 · 排行榜 · 登录</title>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      background: linear-gradient(145deg, #0b0e14 0%, #1a1f2b 100%);
+      font-family: 'Segoe UI', 'Roboto', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+      padding: 20px; color: #e0e0e0;
+    }
+    .game-container {
+      max-width: 800px; width: 100%;
+      background: rgba(20,25,35,0.9); backdrop-filter: blur(15px);
+      border-radius: 2.5rem; box-shadow: 0 25px 50px -8px rgba(0,0,0,0.8), 0 0 0 1px rgba(255,215,0,0.15);
+      padding: 1.8rem; display: flex; flex-direction: column; gap: 1.2rem;
+    }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.8rem; }
+    .user-area { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .user-status {
+      background: #1e2638; border-radius: 2rem; padding: 0.3rem 1.2rem; font-size: 0.85rem;
+      color: #a0b0c0; border: 1px solid #3a4355; white-space: nowrap;
+    }
+    .user-status.logged-in { border-color: #2ecc71; color: #b0e0c0; }
+    .btn-micro {
+      padding: 0.25rem 0.9rem; font-size: 0.8rem; border-radius: 2rem; font-weight: 600;
+      cursor: pointer; background: #2b3142; color: #ccd6e0; border: 1px solid #4e5468;
+      transition: 0.2s;
+    }
+    .btn-micro:hover { background: #3b4257; border-color: #f0b90b; }
+    .lang-select {
+      background: #1e2638; border: 1px solid #f0b90b; border-radius: 1.5rem;
+      padding: 0.2rem 0.6rem; color: #ffd966; font-weight: 600; font-size: 0.8rem;
+      cursor: pointer; outline: none;
+    }
+    .wallet-badge {
+      background: linear-gradient(135deg, #1e2b3c, #0f1922); border: 1px solid #f0b90b;
+      border-radius: 2.5rem; padding: 0.4rem 1.2rem; font-weight: 700; color: #ffd966;
+      box-shadow: 0 0 12px rgba(240,185,11,0.3); cursor: default;
+    }
+    .wallet-badge.admin-mode { cursor: pointer; animation: pulse 0.5s; }
+    @keyframes pulse { 0%{transform:scale(1);} 50%{transform:scale(1.03);} 100%{transform:scale(1);} }
+    .current-prize-display { text-align: center; margin: 0.5rem 0; }
+    .prize-amount {
+      font-size: 2.5rem; font-weight: 800; color: #ffd966;
+      text-shadow: 0 0 20px rgba(255,215,0,0.7); background: rgba(20,25,35,0.8);
+      padding: 0.3rem 2rem; border-radius: 2rem; display: inline-block; min-width: 150px;
+    }
+    .progress-bar { background: #2a2f3c; height: 10px; border-radius: 20px; }
+    .progress-fill {
+      height: 100%; width: 0%; background: linear-gradient(90deg, #fbbf24, #f59e0b);
+      border-radius: 20px; transition: width 0.3s;
+    }
+    .question-card {
+      background: #1e2432; border-radius: 2rem; padding: 1.6rem; border: 1px solid rgba(255,255,255,0.08);
+    }
+    .question-text { font-size: 1.3rem; font-weight: 600; margin-bottom: 1.4rem; color: #f0e9d8; }
+    .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+    .option-btn {
+      background: #2b3142; border: 1px solid #3d4457; color: #dee2ea; padding: 0.9rem 0.7rem;
+      border-radius: 1.2rem; font-weight: 600; cursor: pointer; text-align: left;
+      display: flex; align-items: center; gap: 0.5rem; word-break: break-word; transition: all 0.2s;
+    }
+    .option-btn span.opt-letter {
+      background: #3f465a; width: 28px; height: 28px; display: flex; align-items: center;
+      justify-content: center; border-radius: 50%; font-weight: bold; color: white; flex-shrink: 0;
+    }
+    .option-btn:hover:not(:disabled) { background: #3b4257; border-color: #f0b90b; }
+    .option-btn.correct-highlight { background: #1e5631; border-color: #2ecc71; }
+    .option-btn.wrong-highlight { background: #56212a; border-color: #e74c3c; }
+    .option-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .lifeline-panel { display: flex; gap: 0.7rem; flex-wrap: wrap; justify-content: center; }
+    .lifeline-btn {
+      background: #262d3e; border: 1px solid #4e5468; color: #ccd6e0; padding: 0.5rem 1rem;
+      border-radius: 2rem; font-weight: 600; font-size: 0.85rem; cursor: pointer;
+      display: flex; align-items: center; gap: 0.3rem;
+    }
+    .lifeline-btn:disabled { opacity: 0.35; pointer-events: none; }
+    .action-row { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; align-items: center; }
+    .primary-btn {
+      background: #f0b90b; border: none; color: #0f1117; font-weight: 800;
+      padding: 0.7rem 1.8rem; border-radius: 2.5rem; cursor: pointer; box-shadow: 0 6px 18px rgba(240,185,11,0.5);
+      transition: 0.2s;
+    }
+    .primary-btn:hover { background: #ffcf2b; }
+    .secondary-btn {
+      background: transparent; border: 1px solid #4e5569; color: #b9c2d0;
+      padding: 0.6rem 1.5rem; border-radius: 2.5rem; font-weight: 600; cursor: pointer;
+    }
+    .shop-btn { background: #2e3b4e; border: 1px solid #f0b90b; color: #ffd966; }
+    .small-link { color: #a0abbb; text-decoration: underline; cursor: pointer; font-size: 0.8rem; background: none; border: none; }
+    .modal-overlay {
+      position: fixed; top:0; left:0; width:100%; height:100%;
+      background: rgba(0,0,0,0.8); backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center; z-index:100;
+    }
+    .modal-box {
+      background: #1e2432; padding: 2rem; border-radius: 2rem; max-width: 450px; width: 90%;
+      text-align: center; border: 1px solid rgba(255,215,0,0.3); max-height: 85vh; overflow-y: auto;
+    }
+    .timer-text { font-weight: 700; color: #facc15; }
+    .prize-table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.9rem; }
+    .prize-table td, .prize-table th { padding: 0.5rem; border-bottom: 1px solid #2f3645; text-align: left; }
+    .prize-table .highlight { background: #f0b90b22; border-left: 4px solid #f0b90b; font-weight: 700; color: #ffd966; }
+    .inline-prize-container {
+      background: #1a1f2b; border-radius: 1.2rem; padding: 1rem; border: 1px solid #2f3645;
+      max-height: 260px; overflow-y: auto; margin-top: 0.5rem;
+    }
+    .leaderboard-row {
+      display: flex; justify-content: space-between; padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #2f3645; font-size: 0.9rem;
+    }
+    .shop-item {
+      background: #242b3a; border-radius: 1rem; padding: 0.8rem 1rem; margin: 0.6rem 0;
+      display: flex; justify-content: space-between; align-items: center; border: 1px solid #3a4255;
+    }
+    @media (max-width: 550px) {
+      .options-grid { grid-template-columns: 1fr; }
+      .game-container { padding: 1rem; }
+    }
+  </style>
+</head>
+<body>
+<div class="game-container" id="gameApp">
+  <div class="top-bar">
+    <div class="user-area">
+      <span class="user-status" id="userStatus">👤 匿名玩家</span>
+      <button class="btn-micro" onclick="signInWithEmail()">📧 <span id="btnEmailLbl">邮箱</span></button>
+      <button class="btn-micro" onclick="signInWithGoogle()">🅶 Google</button>
+      <button class="btn-micro" id="signOutBtn" style="display:none;" onclick="signOutUser()">🚪 <span id="btnSignOutLbl">登出</span></button>
+      <select class="lang-select" id="langSelect" onchange="switchLanguage(this.value)">
+        <option value="zh">中文</option>
+        <option value="en">English</option>
+      </select>
+    </div>
+    <div class="wallet-badge" id="walletDisplay">👛 <span id="walletLabel">钱包</span> R$ <span id="walletAmount">0</span></div>
+  </div>
+  <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+  <div style="display: flex; justify-content: space-between; font-size:0.8rem; color:#9aa1b0;">
+    <span><span id="lblQuestionPrefix">第</span> <span id="questionNumber">1</span>/30 <span id="lblQuestionSuffix">题</span> <span class="difficulty-badge" id="diffDisplay">⭐ Lv?</span></span>
+    <span class="timer-text" id="timerDisplay">⏳ 30s</span>
+  </div>
+
+  <div class="current-prize-display">
+    <span class="prize-amount" id="currentPrizeDisplay">R$ 0</span>
+    <div style="font-size:0.7rem; color:#ffd966; margin-top:0.2rem;" id="prizeLabel">当前奖金</div>
+  </div>
+
+  <div class="question-card">
+    <div class="question-text" id="questionText">准备迎接Roblox百万挑战！</div>
+    <div class="options-grid" id="optionsContainer"></div>
+  </div>
+
+  <div class="lifeline-panel" id="lifelinePanel">
+    <button class="lifeline-btn" id="fiftyBtn" onclick="useLifeline('fifty')">🔹 50:50</button>
+    <button class="lifeline-btn" id="communityBtn" onclick="useLifeline('community')">👥 <span id="lblCommunity">问社区</span></button>
+    <button class="lifeline-btn" id="switchBtn" onclick="useLifeline('switch')">🔄 <span id="lblSwitch">换题目</span></button>
+  </div>
+
+  <div class="action-row" id="actionRow">
+    <button class="secondary-btn" id="walkAwayBtn" onclick="walkAway()" disabled>💰 <span id="btnWalkAwayLbl">拿走奖金</span></button>
+    <button class="primary-btn" id="nextOrStartBtn" onclick="handleNextOrStart()">▶ <span id="btnStartLbl">开始挑战</span></button>
+    <button class="secondary-btn shop-btn" onclick="openShop()">🛒 <span id="btnShopLbl">商店</span></button>
+    <button class="secondary-btn shop-btn" onclick="openLeaderboard()">🏆 <span id="btnRankLbl">排行</span></button>
+  </div>
+  <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:#6d7687;">
+    <span id="lblSafeLines">保险线: 第10题 R$5,000 | 第20题 R$100,000 | 第30题 R$1,000,000</span>
+    <div style="display:flex; gap:0.8rem;">
+      <button class="small-link" id="togglePrizeModeBtn" onclick="togglePrizeTableMode()">📌 <span id="lblTogglePrize">固定奖金表</span></button>
+      <span class="small-link" onclick="showPrizeTablePopup()">📋 <span id="lblViewPrize">查看完整表</span></span>
+    </div>
+  </div>
+  <div id="inlinePrizeTable" class="inline-prize-container" style="display:none;"></div>
+</div>
+<div id="modalContainer"></div>
+
+<script>
+  (function() {
+    // ---------- 双语题库 ----------
+    const QUESTIONS_ZH = [
+      { id:'q1', diff:1, question:'Roblox平台正式向公众开放的年份是？', A:'2004', B:'2005', C:'2006', D:'2007', correct:'C' },
+      { id:'q2', diff:1, question:'Roblox的创始人兼CEO是谁？', A:'Markus Persson', B:'David Baszucki', C:'Tim Sweeney', D:'Gabe Newell', correct:'B' },
+      { id:'q3', diff:1, question:'Roblox内使用的虚拟货币叫什么？', A:'V-Bucks', B:'Minecoins', C:'Robux', D:'Credits', correct:'C' },
+      { id:'q4', diff:1, question:'Roblox公司总部位于哪个国家？', A:'美国', B:'英国', C:'加拿大', D:'瑞典', correct:'A' },
+      { id:'q5', diff:1, question:'玩家可以使用什么工具创造Roblox游戏？', A:'Roblox Studio', B:'Unity', C:'Unreal Engine', D:'Blender', correct:'A' },
+      { id:'q6', diff:2, question:'“obby”通常是哪个短语的缩写？', A:'Object', B:'Obstacle Course', C:'Obby Tower', D:'Observation', correct:'B' },
+      { id:'q7', diff:2, question:'经典的黄色皮肤、蓝色躯干的角色常被称为？', A:'Guest', B:'Noob', C:'Bacon Hair', D:'Builderman', correct:'B' },
+      { id:'q8', diff:2, question:'哪种物品在Roblox虚拟形象商店中属于“限量”类？', A:'Dynamic Heads', B:'Limited Items', C:'Classic T-Shirts', D:'Emotes', correct:'B' },
+      { id:'q9', diff:2, question:'“Bacon Hair”发型通常指什么？', A:'棕色短发', B:'金色长发', C:'类似培根条纹的发型', D:'寸头', correct:'C' },
+      { id:'q10', diff:2, question:'热门游戏《Adopt Me!》的核心玩法是？', A:'战斗', B:'赛车', C:'收养和照顾宠物', D:'解谜', correct:'C' },
+      { id:'q11', diff:3, question:'Roblox交易市场中买卖物品收取的手续费率是？', A:'10%', B:'20%', C:'30%', D:'0%', correct:'C' },
+      { id:'q12', diff:3, question:'Roblox游戏开发使用的编程语言是？', A:'Python', B:'JavaScript', C:'Lua', D:'C#', correct:'C' },
+      { id:'q13', diff:3, question:'Roblox在2021年上市的证券交易所是？', A:'纳斯达克', B:'纽约证券交易所', C:'港交所', D:'东京证券交易所', correct:'B' },
+      { id:'q14', diff:3, question:'最低等级的Premium会员每月可获得多少Robux？', A:'450', B:'1000', C:'2200', D:'4500', correct:'A' },
+      { id:'q15', diff:3, question:'“DevEx”是指什么？', A:'开发商展览', B:'开发者交换计划', C:'游戏内活动', D:'反作弊系统', correct:'B' },
+      { id:'q16', diff:3, question:'《Jailbreak》这款游戏的主要题材是？', A:'太空探险', B:'警匪追捕', C:'城市建设', D:'深海恐怖', correct:'B' },
+      { id:'q17', diff:3, question:'Roblox官方Logo的主色调是？', A:'红色', B:'绿色', C:'蓝灰色', D:'黑色', correct:'A' },
+      { id:'q18', diff:3, question:'在Roblox Studio本地测试时默认角色是？', A:'Guest', B:'Player', C:'Studio Test', D:'Server', correct:'B' },
+      { id:'q19', diff:3, question:'“RB Battles”通常属于哪种活动？', A:'拳击赛', B:'开发者大赛', C:'解谜寻宝比赛', D:'竞速比赛', correct:'C' },
+      { id:'q20', diff:3, question:'《Blox Fruits》灵感来源于哪部动漫？', A:'火影忍者', B:'龙珠', C:'海贼王', D:'鬼灭之刃', correct:'C' },
+      { id:'q21', diff:4, question:'2019年的“Crosswoods”事件属于什么类型？', A:'服务器崩溃', B:'安全漏洞/黑客攻击', C:'货币通胀', D:'抄袭争议', correct:'B' },
+      { id:'q22', diff:4, question:'哪位说唱歌手在Roblox举办过虚拟演唱会？', A:'Travis Scott', B:'Ariana Grande', C:'Marshmello', D:'Lil Nas X', correct:'D' },
+      { id:'q23', diff:4, question:'“Layered Clothing”功能允许什么？', A:'动态头发', B:'3D层次感服装', C:'多玩家合体', D:'语音聊天', correct:'B' },
+      { id:'q24', diff:4, question:'以复杂电梯模拟闻名的游戏是？', A:'The Normal Elevator', B:'Infinitum', C:'Escapist', D:'Elevator Simulator', correct:'A' },
+      { id:'q25', diff:4, question:'在Roblox Studio中放置服务器脚本的服务是？', A:'RunService', B:'ServerScriptService', C:'ReplicatedStorage', D:'Workspace', correct:'B' },
+      { id:'q26', diff:5, question:'截至2025年，Roblox日活跃用户(DAU)大约为？', A:'约3000万', B:'约5000万', C:'约8000万', D:'超过1亿', correct:'C' },
+      { id:'q27', diff:5, question:'Roblox开发者大会(RDC)近年主要举办城市是？', A:'纽约', B:'旧金山', C:'洛杉矶', D:'圣何塞', correct:'B' },
+      { id:'q28', diff:5, question:'《Murder Mystery 2》的创作者是？', A:'Nikilis', B:'Alexnewtron', C:'CJ_Oyer', D:'FashionBorne', correct:'A' },
+      { id:'q29', diff:5, question:'Roblox移除Tix货币的年份是？', A:'2014', B:'2016', C:'2018', D:'2020', correct:'B' },
+      { id:'q30', diff:5, question:'Roblox在纽交所的股票代码是？', A:'RBLX', B:'ROBL', C:'RLOX', D:'ROBO', correct:'A' }
+    ];
+    const QUESTIONS_EN = [
+      { id:'q1', diff:1, question:'When was Roblox officially released to the public?', A:'2004', B:'2005', C:'2006', D:'2007', correct:'C' },
+      { id:'q2', diff:1, question:'Who is the founder and CEO of Roblox?', A:'Markus Persson', B:'David Baszucki', C:'Tim Sweeney', D:'Gabe Newell', correct:'B' },
+      { id:'q3', diff:1, question:'What is the virtual currency used in Roblox?', A:'V-Bucks', B:'Minecoins', C:'Robux', D:'Credits', correct:'C' },
+      { id:'q4', diff:1, question:'Where is Roblox headquarters located?', A:'USA', B:'UK', C:'Canada', D:'Sweden', correct:'A' },
+      { id:'q5', diff:1, question:'Which tool do players use to create Roblox games?', A:'Roblox Studio', B:'Unity', C:'Unreal Engine', D:'Blender', correct:'A' },
+      { id:'q6', diff:2, question:'What is "obby" short for?', A:'Object', B:'Obstacle Course', C:'Obby Tower', D:'Observation', correct:'B' },
+      { id:'q7', diff:2, question:'What is the classic yellow skin, blue torso character called?', A:'Guest', B:'Noob', C:'Bacon Hair', D:'Builderman', correct:'B' },
+      { id:'q8', diff:2, question:'Which item category in the Roblox avatar shop is "Limited"?', A:'Dynamic Heads', B:'Limited Items', C:'Classic T-Shirts', D:'Emotes', correct:'B' },
+      { id:'q9', diff:2, question:'What does "Bacon Hair" typically refer to?', A:'Short brown hair', B:'Long blonde hair', C:'A hair style resembling bacon strips', D:'Buzz cut', correct:'C' },
+      { id:'q10', diff:2, question:'What is the core gameplay of "Adopt Me!"?', A:'Fighting', B:'Racing', C:'Adopting and caring for pets', D:'Puzzles', correct:'C' },
+      { id:'q11', diff:3, question:'What is the trading fee percentage in Roblox?', A:'10%', B:'20%', C:'30%', D:'0%', correct:'C' },
+      { id:'q12', diff:3, question:'Which programming language is used for Roblox game development?', A:'Python', B:'JavaScript', C:'Lua', D:'C#', correct:'C' },
+      { id:'q13', diff:3, question:'On which stock exchange did Roblox go public in 2021?', A:'NASDAQ', B:'New York Stock Exchange', C:'Hong Kong Stock Exchange', D:'Tokyo Stock Exchange', correct:'B' },
+      { id:'q14', diff:3, question:'How many Robux does the lowest Premium tier grant monthly?', A:'450', B:'1000', C:'2200', D:'4500', correct:'A' },
+      { id:'q15', diff:3, question:'What does "DevEx" stand for?', A:'Developer Exhibition', B:'Developer Exchange Program', C:'In-game Event', D:'Anti-cheat System', correct:'B' },
+      { id:'q16', diff:3, question:'What is the main theme of "Jailbreak"?', A:'Space adventure', B:'Cops and robbers', C:'City building', D:'Deep sea horror', correct:'B' },
+      { id:'q17', diff:3, question:'What is the primary color of the Roblox logo?', A:'Red', B:'Green', C:'Blue-grey', D:'Black', correct:'A' },
+      { id:'q18', diff:3, question:'What is the default character in Roblox Studio local testing?', A:'Guest', B:'Player', C:'Studio Test', D:'Server', correct:'B' },
+      { id:'q19', diff:3, question:'What type of event is "RB Battles"?', A:'Boxing match', B:'Developer contest', C:'Puzzle treasure hunt', D:'Racing', correct:'C' },
+      { id:'q20', diff:3, question:'Which anime inspired "Blox Fruits"?', A:'Naruto', B:'Dragon Ball', C:'One Piece', D:'Demon Slayer', correct:'C' },
+      { id:'q21', diff:4, question:'What was the "Crosswoods" incident in 2019?', A:'Server crash', B:'Security vulnerability/hack', C:'Currency inflation', D:'Plagiarism controversy', correct:'B' },
+      { id:'q22', diff:4, question:'Which rapper held a virtual concert in Roblox?', A:'Travis Scott', B:'Ariana Grande', C:'Marshmello', D:'Lil Nas X', correct:'D' },
+      { id:'q23', diff:4, question:'What does "Layered Clothing" allow?', A:'Dynamic hair', B:'3D layered outfits', C:'Multiplayer merging', D:'Voice chat', correct:'B' },
+      { id:'q24', diff:4, question:'Which game is known for complex elevator simulations?', A:'The Normal Elevator', B:'Infinitum', C:'Escapist', D:'Elevator Simulator', correct:'A' },
+      { id:'q25', diff:4, question:'In which service do you place server scripts in Roblox Studio?', A:'RunService', B:'ServerScriptService', C:'ReplicatedStorage', D:'Workspace', correct:'B' },
+      { id:'q26', diff:5, question:'As of 2025, approximately what is Roblox\'s daily active users?', A:'~30 million', B:'~50 million', C:'~80 million', D:'Over 100 million', correct:'C' },
+      { id:'q27', diff:5, question:'Where is the Roblox Developers Conference (RDC) primarily held?', A:'New York', B:'San Francisco', C:'Los Angeles', D:'San Jose', correct:'B' },
+      { id:'q28', diff:5, question:'Who created "Murder Mystery 2"?', A:'Nikilis', B:'Alexnewtron', C:'CJ_Oyer', D:'FashionBorne', correct:'A' },
+      { id:'q29', diff:5, question:'In which year did Roblox remove Tix currency?', A:'2014', B:'2016', C:'2018', D:'2020', correct:'B' },
+      { id:'q30', diff:5, question:'What is Roblox\'s stock ticker symbol on NYSE?', A:'RBLX', B:'ROBL', C:'RLOX', D:'ROBO', correct:'A' }
+    ];
+    const SPARE_ZH = [
+      { id:'s1', diff:1, question:'Roblox最初的原型名称是？', A:'DynaBlocks', B:'Roblox', C:'GoBlocks', D:'BlockWorld', correct:'A' },
+      { id:'s2', diff:2, question:'Guest访客模式在哪一年被移除？', A:'2017', B:'2016', C:'2018', D:'2019', correct:'A' },
+      { id:'s3', diff:3, question:'Premium会员的前身是？', A:'Builders Club', B:'Turbo Builders Club', C:'Outrageous Builders Club', D:'Roblox Club', correct:'A' }
+    ];
+    const SPARE_EN = [
+      { id:'s1', diff:1, question:'What was the original prototype name of Roblox?', A:'DynaBlocks', B:'Roblox', C:'GoBlocks', D:'BlockWorld', correct:'A' },
+      { id:'s2', diff:2, question:'In which year was the Guest mode removed?', A:'2017', B:'2016', C:'2018', D:'2019', correct:'A' },
+      { id:'s3', diff:3, question:'What was Premium membership previously called?', A:'Builders Club', B:'Turbo Builders Club', C:'Outrageous Builders Club', D:'Roblox Club', correct:'A' }
+    ];
+
+    let currentLang = localStorage.getItem('roblox_trivia_lang') || 'zh';
+    const getMain = () => currentLang === 'en' ? QUESTIONS_EN : QUESTIONS_ZH;
+    const getSpare = () => currentLang === 'en' ? SPARE_EN : SPARE_ZH;
+
+    const translations = {
+      zh: {
+        wallet: '钱包', email: '邮箱', signOut: '登出', questionPrefix: '第', questionSuffix: '题',
+        community: '问社区', switch: '换题目', walkAway: '拿走奖金', start: '开始挑战', continue: '继续挑战',
+        shop: '商店', rank: '排行', safeLines: '保险线: 第10题 R$5,000 | 第20题 R$100,000 | 第30题 R$1,000,000',
+        togglePrize: '固定奖金表', viewPrize: '查看完整表', readyText: '准备迎接Roblox百万挑战！',
+        prizeLabel: '当前奖金', anonymous: '匿名玩家', permanent: '永久账号',
+        confirmTitle: '确认你的选择', confirmSelected: '你选择了', confirmPrompt: '确定提交答案吗？',
+        confirmYes: '确定', confirmCancel: '取消', wrongAnswer: '回答错误', wonMoney: '你获得',
+        walletAdded: '已存入钱包', winnerTitle: '🏆 恭喜！百万富翁！', winnerDesc: '你赢得 R$ 1,000,000！已存入钱包',
+        walkAwayTitle: '💰 见好就收', walkAwayDesc: '你拿走奖金，已存入钱包',
+        lifelineFifty: '50:50', lifelineCommunity: '问社区', lifelineSwitch: '换题目',
+        noSpare: '没有备用题目', shopTitle: '道具商店', shopBalance: '余额',
+        buyBtn: '购买', insufficientFunds: '余额不足！',
+        lbTitle: '全球排行榜', lbLoading: '加载中...', lbNoData: '暂无数据', lbYour: '你的',
+        lbUpload: '上传我的成绩', lbClose: '关闭', lbUploadSuccess: '上传成功！',
+        lbUploadFail: '上传失败', signOutMsg: '已登出，当前为匿名状态',
+        googleUnauthorized: '当前网站域名未授权。请前往 Firebase 控制台添加授权域名：',
+        googleBlocked: '弹窗被浏览器拦截，请允许弹窗后重试。',
+        googleCancelled: '已取消登录。',
+        loginError: '登录失败：',
+        adminPrompt: '管理员验证：请输入密码',
+        adminConfirm: '⚠️ 确定要清空整个排行榜吗？此操作不可恢复！',
+        adminCleared: '排行榜已清空',
+        adminClearFail: '清空失败：',
+        adminWrongPwd: '密码错误！',
+        langChangeRestart: '切换语言将重新开始游戏，确定继续吗？',
+        failsafeTitle: '排行',
+        failsafeMsg: '数据加载失败，请检查网络或稍后重试。'
+      },
+      en: {
+        wallet: 'Wallet', email: 'Email', signOut: 'Sign Out', questionPrefix: 'Q', questionSuffix: '',
+        community: 'Community', switch: 'Switch', walkAway: 'Walk Away', start: 'Start Challenge', continue: 'Continue',
+        shop: 'Shop', rank: 'Rank', safeLines: 'Safe Lines: Q10 R$5,000 | Q20 R$100,000 | Q30 R$1,000,000',
+        togglePrize: 'Pin Prize Table', viewPrize: 'View Full Table', readyText: 'Get Ready for the Roblox Millionaire Challenge!',
+        prizeLabel: 'Current Prize', anonymous: 'Anonymous Player', permanent: 'Permanent Account',
+        confirmTitle: 'Confirm Your Answer', confirmSelected: 'You selected', confirmPrompt: 'Are you sure?',
+        confirmYes: 'Confirm', confirmCancel: 'Cancel', wrongAnswer: 'Wrong Answer', wonMoney: 'You won',
+        walletAdded: 'added to wallet', winnerTitle: '🏆 Congratulations! Millionaire!', winnerDesc: 'You won R$ 1,000,000! Added to wallet',
+        walkAwayTitle: '💰 Take the Money', walkAwayDesc: 'You took your winnings, added to wallet',
+        lifelineFifty: '50:50', lifelineCommunity: 'Ask Community', lifelineSwitch: 'Swap Question',
+        noSpare: 'No spare questions available', shopTitle: 'Item Shop', shopBalance: 'Balance',
+        buyBtn: 'Buy', insufficientFunds: 'Insufficient funds!',
+        lbTitle: 'Global Leaderboard', lbLoading: 'Loading...', lbNoData: 'No data yet', lbYour: 'Your',
+        lbUpload: 'Upload My Score', lbClose: 'Close', lbUploadSuccess: 'Upload Successful!',
+        lbUploadFail: 'Upload Failed', signOutMsg: 'Signed out, now anonymous',
+        googleUnauthorized: 'This domain is not authorized. Go to Firebase Console -> Authentication -> Settings -> Authorized domains and add: ',
+        googleBlocked: 'Popup blocked by browser, please allow popups and retry.',
+        googleCancelled: 'Login cancelled.',
+        loginError: 'Login failed: ',
+        adminPrompt: 'Admin verification: Enter password',
+        adminConfirm: 'Are you sure you want to clear the entire leaderboard? This cannot be undone!',
+        adminCleared: 'Leaderboard cleared',
+        adminClearFail: 'Clear failed: ',
+        adminWrongPwd: 'Wrong password!',
+        langChangeRestart: 'Changing language will restart the game. Continue?',
+        failsafeTitle: 'Leaderboard',
+        failsafeMsg: 'Failed to load data. Please check your network or try again later.'
+      }
+    };
+    const t = (key) => translations[currentLang]?.[key] || key;
+
+    // Firebase
+    const firebaseConfig = {
+      apiKey: "AIzaSyDdwxyBXtKI8N-5GjRPifANOcCD94F2CmQ",
+      authDomain: "roblox-millionaire.firebaseapp.com",
+      projectId: "roblox-millionaire",
+      storageBucket: "roblox-millionaire.firebasestorage.app",
+      messagingSenderId: "324547219644",
+      appId: "1:324547219644:web:7b6367522aa6b78e3440b9",
+      measurementId: "G-8WV1PR9090"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+
+    const PRIZE_LADDER = [100,200,300,400,500,1000,2000,3000,4000,5000,10000,20000,30000,40000,50000,60000,70000,80000,90000,100000,150000,200000,250000,300000,350000,500000,650000,800000,900000,1000000];
+    const SAFE_INDICES = [9,19,29];
+    const STORAGE_KEY = 'roblox_trivia_wallet_final';
+
+    let walletBalance = 0, baseFifty = 1, baseCommunity = 1, baseSwitch = 1, playerName = '', wins = 0;
+    let questionQueue = [], currentIndex = 0, prize = 0, safeUnlocked = [false,false,false];
+    let gameActive = false, canAnswer = false, canWalkAway = false, timerInterval = null, timeLeft = 30;
+    let fiftyUsedCount = 0, communityUsedCount = 0, switchUsedCount = 0;
+    let fiftyRemovedOptions = [], usedQuestionIds = new Set(), prizeTableMode = 'popup';
+    let adminClickCount = 0;
+    const ADMIN_PASSWORD = 'admin123';
+
+    const $ = (id) => document.getElementById(id);
+    const safeSetText = (id, text) => { const el = $(id); if (el) el.textContent = text; };
+
+    function loadData() {
+      try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) { const d = JSON.parse(raw); walletBalance = d.walletBalance || 0; baseFifty = d.baseFifty || 1; baseCommunity = d.baseCommunity || 1; baseSwitch = d.baseSwitch || 1; playerName = d.playerName || ''; wins = d.wins || 0; } } catch(e) {}
+    }
+    function saveData() { localStorage.setItem(STORAGE_KEY, JSON.stringify({walletBalance, baseFifty, baseCommunity, baseSwitch, playerName, wins})); }
+
+    function updateUserUI(user) {
+      if (user && !user.isAnonymous) { safeSetText('userStatus', `👤 ${user.displayName || user.email || t('permanent')}`); $('userStatus').classList.add('logged-in'); if ($('signOutBtn')) $('signOutBtn').style.display = 'inline-block'; }
+      else { safeSetText('userStatus', `👤 ${t('anonymous')}`); $('userStatus').classList.remove('logged-in'); if ($('signOutBtn')) $('signOutBtn').style.display = 'none'; }
+    }
+    auth.onAuthStateChanged(user => updateUserUI(user));
+
+    window.signInWithEmail = () => { const email = prompt('Email:'); if (!email) return; const password = prompt('Password:'); if (!password) return; auth.signInWithEmailAndPassword(email, password).catch(err => { if (err.code === 'auth/user-not-found' && confirm('Account not found, create?')) { auth.createUserWithEmailAndPassword(email, password).catch(e => alert(e.message)); } else alert(err.message); }); };
+    window.signInWithGoogle = () => { const provider = new firebase.auth.GoogleAuthProvider(); auth.signInWithPopup(provider).catch(err => { if (err.code === 'auth/unauthorized-domain') alert(t('googleUnauthorized') + window.location.hostname); else if (err.code === 'auth/popup-blocked') alert(t('googleBlocked')); else if (err.code === 'auth/popup-closed-by-user') alert(t('googleCancelled')); else alert(t('loginError') + err.message); }); };
+    window.signOutUser = () => { auth.signOut().then(() => { auth.signInAnonymously().catch(()=>{}); alert(t('signOutMsg')); }); };
+
+    function updateWalletDisplay() { safeSetText('walletLabel', t('wallet')); if ($('walletAmount')) $('walletAmount').textContent = walletBalance.toLocaleString(); }
+    function getCurrentDifficulty() { return gameActive && questionQueue[currentIndex] ? questionQueue[currentIndex].diff : null; }
+    function getMaxLifeline(base) { const diff = getCurrentDifficulty(); return diff === 5 ? 1 : base; }
+    function updateLifelineButtons() {
+      const mF = getMaxLifeline(baseFifty), mC = getMaxLifeline(baseCommunity), mS = getMaxLifeline(baseSwitch);
+      const fb = $('fiftyBtn'); if (fb) { fb.disabled = (mF - fiftyUsedCount) <= 0; fb.textContent = `🔹 ${t('lifelineFifty')} (${Math.max(0,mF-fiftyUsedCount)})`; }
+      const cb = $('communityBtn'); if (cb) { cb.disabled = (mC - communityUsedCount) <= 0; cb.textContent = `👥 ${t('lifelineCommunity')} (${Math.max(0,mC-communityUsedCount)})`; }
+      const sb = $('switchBtn'); if (sb) { sb.disabled = (mS - switchUsedCount) <= 0; sb.textContent = `🔄 ${t('lifelineSwitch')} (${Math.max(0,mS-switchUsedCount)})`; }
+    }
+    function updateUI() {
+      safeSetText('currentPrizeDisplay', `R$ ${prize.toLocaleString()}`); safeSetText('prizeLabel', t('prizeLabel'));
+      safeSetText('questionNumber', currentIndex + 1); if ($('progressFill')) $('progressFill').style.width = `${Math.min((currentIndex/30)*100,100)}%`;
+      if ($('walkAwayBtn')) $('walkAwayBtn').disabled = !canWalkAway; safeSetText('diffDisplay', getCurrentDifficulty() ? `⭐ Lv.${getCurrentDifficulty()}` : '⭐ Lv.?');
+      updateLifelineButtons(); if (prizeTableMode === 'inline') renderInlinePrizeTable(); updateWalletDisplay();
+      safeSetText('btnStartLbl', t(gameActive ? 'continue' : 'start'));
+    }
+    function stopTimer() { if(timerInterval){ clearInterval(timerInterval); timerInterval=null; } }
+    function startTimer() { stopTimer(); timeLeft=30; safeSetText('timerDisplay', `⏳ ${timeLeft}s`); timerInterval = setInterval(() => { timeLeft--; safeSetText('timerDisplay', `⏳ ${timeLeft}s`); if (timeLeft <= 0) { stopTimer(); handleTimeout(); } }, 1000); }
+    function handleTimeout() { if(!gameActive||!canAnswer) return; stopTimer(); canAnswer=false; endGameWithWrongAnswer(); }
+    function addWin() { wins++; saveData(); }
+    function endGameWithWrongAnswer() {
+      gameActive=canAnswer=canWalkAway=false; stopTimer();
+      let finalPrize=0; for(let i=SAFE_INDICES.length-1;i>=0;i--){ if(safeUnlocked[i]){ finalPrize=PRIZE_LADDER[SAFE_INDICES[i]]; break; } }
+      walletBalance += finalPrize; prize=0; saveData(); updateUI(); disableOptionButtons();
+      showModal(`❌ ${t('wrongAnswer')}`, `${t('wonMoney')} R$ ${finalPrize.toLocaleString()}，${t('walletAdded')}`, true);
+    }
+    function disableOptionButtons(){ document.querySelectorAll('.option-btn').forEach(b=>b.disabled=true); }
+    function enableOptionButtons(){ document.querySelectorAll('.option-btn').forEach(b=>{ if(!b.dataset.removed)b.disabled=false; }); }
+    function showModal(title, msg, isGameOver=false) {
+      $('modalContainer').innerHTML = `<div class="modal-overlay"><div class="modal-box"><h2>${title}</h2><p>${msg}</p><button class="primary-btn" id="modalCloseBtn">${isGameOver?t('start'):t('lbClose')}</button></div></div>`;
+      $('modalCloseBtn').addEventListener('click', ()=>{ $('modalContainer').innerHTML=''; if(isGameOver)resetGame(); });
+    }
+    function confirmAnswer(option, optionText) {
+      stopTimer();
+      $('modalContainer').innerHTML = `<div class="modal-overlay"><div class="modal-box"><h3>${t('confirmTitle')}</h3><p>${t('confirmSelected')} <b>${option}</b> : ${optionText}</p><p>${t('confirmPrompt')}</p><button class="primary-btn" id="confirmOkBtn">${t('confirmYes')}</button><button class="secondary-btn" id="confirmCancelBtn">${t('confirmCancel')}</button></div></div>`;
+      $('confirmOkBtn').addEventListener('click', ()=>{ $('modalContainer').innerHTML=''; executeAnswer(option); });
+      $('confirmCancelBtn').addEventListener('click', ()=>{ $('modalContainer').innerHTML=''; canAnswer=true; enableOptionButtons(); startTimer(); });
+    }
+    function executeAnswer(option) {
+      if(!gameActive||!canAnswer) return; canAnswer=canWalkAway=false;
+      const q=questionQueue[currentIndex]; const isCorrect=(option===q.correct);
+      document.querySelectorAll('.option-btn').forEach(btn=>{ btn.disabled=true; if(btn.dataset.option===q.correct) btn.classList.add('correct-highlight'); if(btn.dataset.option===option && !isCorrect) btn.classList.add('wrong-highlight'); });
+      if(isCorrect) {
+        prize=PRIZE_LADDER[currentIndex]; if(SAFE_INDICES.includes(currentIndex)) safeUnlocked[SAFE_INDICES.indexOf(currentIndex)]=true;
+        canWalkAway=true; updateUI();
+        if(currentIndex===29) { gameActive=canAnswer=canWalkAway=false; walletBalance+=prize; prize=0; addWin(); saveData(); updateUI(); showModal(t('winnerTitle'), t('winnerDesc'), true); return; }
+        $('nextOrStartBtn').style.display='inline-block'; safeSetText('btnStartLbl', t('continue'));
+      } else { endGameWithWrongAnswer(); }
+    }
+    window.submitAnswer = (option) => { if(!gameActive||!canAnswer) return; confirmAnswer(option, questionQueue[currentIndex][option]); };
+
+    function resetGame() {
+      stopTimer(); gameActive=canAnswer=canWalkAway=false; questionQueue = getMain().map(q=>({...q}));
+      currentIndex=0; prize=0; safeUnlocked=[false,false,false]; fiftyUsedCount=communityUsedCount=switchUsedCount=0; fiftyRemovedOptions=[];
+      usedQuestionIds=new Set(questionQueue.map(q=>q.id)); updateUI(); if($('walkAwayBtn'))$('walkAwayBtn').disabled=true;
+      $('nextOrStartBtn').style.display='inline-block'; safeSetText('btnStartLbl', t('start'));
+      $('optionsContainer').innerHTML=''; safeSetText('questionText', t('readyText')); safeSetText('timerDisplay', '⏳ 30s');
+      if($('progressFill'))$('progressFill').style.width='0%'; if(prizeTableMode==='inline') renderInlinePrizeTable(); applyTranslations();
+    }
+    function startGame() { if(gameActive) return; resetGame(); gameActive=true; canAnswer=true; canWalkAway=false; $('nextOrStartBtn').style.display='none'; showCurrentQuestion(); }
+    function shuffleArray(arr) { for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]]; } return arr; }
+    function showCurrentQuestion() {
+      if(!gameActive) return; const q = questionQueue[currentIndex]; safeSetText('questionText', q.question); fiftyRemovedOptions = [];
+      const letters = shuffleArray(['A','B','C','D']); $('optionsContainer').innerHTML = letters.map(l => `<button class="option-btn" data-option="${l}" onclick="submitAnswer('${l}')"><span class="opt-letter">${l}</span> ${q[l]}</button>`).join('');
+      enableOptionButtons(); startTimer(); updateUI(); if($('walkAwayBtn'))$('walkAwayBtn').disabled=true; canWalkAway=false;
+    }
+    function proceedAfterCorrect() { if(!gameActive) return; currentIndex++; canAnswer=true; canWalkAway=false; $('nextOrStartBtn').style.display='none'; showCurrentQuestion(); }
+    window.handleNextOrStart = () => { if (gameActive && $('nextOrStartBtn') && $('nextOrStartBtn').textContent.includes(t('continue'))) { proceedAfterCorrect(); } else { startGame(); } };
+    window.walkAway = () => { if(!gameActive||!canWalkAway) return; stopTimer(); gameActive=canAnswer=canWalkAway=false; disableOptionButtons(); walletBalance+=prize; prize=0; addWin(); saveData(); updateUI(); showModal(t('walkAwayTitle'), t('walkAwayDesc'), true); };
+
+    function deductIfNeeded(type) { let used = type==='fifty'?fiftyUsedCount:(type==='community'?communityUsedCount:switchUsedCount); if(used>0 && prize>0) { const d=Math.floor(prize*0.05); prize=Math.max(0,prize-d); updateUI(); return d; } return 0; }
+
+    window.useLifeline = (type) => {
+      if(!gameActive||!canAnswer) return; const mF=getMaxLifeline(baseFifty), mC=getMaxLifeline(baseCommunity), mS=getMaxLifeline(baseSwitch);
+      if(type==='fifty' && fiftyUsedCount>=mF) return; if(type==='community' && communityUsedCount>=mC) return; if(type==='switch' && switchUsedCount>=mS) return;
+      deductIfNeeded(type); if(type==='fifty') fiftyUsedCount++; else if(type==='community') communityUsedCount++; else if(type==='switch') switchUsedCount++;
+      if(type==='fifty') { const q=questionQueue[currentIndex]; const opts = ['A','B','C','D'].filter(o=>o!==q.correct).sort(()=>Math.random()-0.5).slice(0,2); fiftyRemovedOptions=opts; document.querySelectorAll('.option-btn').forEach(btn=>{ if(opts.includes(btn.dataset.option)){ btn.disabled=true; btn.dataset.removed='true'; btn.style.visibility='hidden'; } }); updateLifelineButtons(); }
+      else if(type==='community') { stopTimer(); canAnswer=false; const q=questionQueue[currentIndex]; let p={A:0,B:0,C:0,D:0}, cp=45+Math.floor(Math.random()*25), rem=100-cp; let others=['A','B','C','D'].filter(o=>o!==q.correct); for(let i=0;i<others.length;i++) { if(i===others.length-1) p[others[i]]=rem; else { let v=Math.floor(Math.random()*(rem/(others.length-i+1))); p[others[i]]=v; rem-=v; } } p[q.correct]=cp; let html='<div style="text-align:left; margin:1rem 0;">'; ['A','B','C','D'].forEach(o=>html+=`<div style="margin:6px 0;"><b>${o}:</b> <span style="display:inline-block; width:${p[o]}%; background:#f0b90b; height:18px;"></span> ${p[o]}%</div>`); html+='</div>'; showCommunityModal(html); updateLifelineButtons(); }
+      else if(type==='switch') { stopTimer(); const cur=questionQueue[currentIndex]; const cand=getSpare().filter(q=>q.diff===cur.diff && !usedQuestionIds.has(q.id)); if(cand.length===0){ showModal('', t('noSpare'), false); startTimer(); canAnswer=true; updateLifelineButtons(); return; } const nq=cand[Math.floor(Math.random()*cand.length)]; usedQuestionIds.add(nq.id); questionQueue[currentIndex]={...nq}; fiftyRemovedOptions=[]; updateLifelineButtons(); showCurrentQuestion(); canAnswer=true; startTimer(); updateUI(); return; }
+      updateUI();
+    };
+    function showCommunityModal(htmlContent) { $('modalContainer').innerHTML = `<div class="modal-overlay"><div class="modal-box"><h3>👥 ${t('lifelineCommunity')}</h3>${htmlContent}<button class="primary-btn" id="communityCloseBtn">${t('lbClose')}</button></div></div>`; $('communityCloseBtn').addEventListener('click', ()=>{ $('modalContainer').innerHTML=''; canAnswer=true; startTimer(); }); }
+
+    // 商店
+    window.openShop = () => {
+      const items = [ { id:'fifty', name:`🔹 ${t('lifelineFifty')}`, desc:'增加1次', price:2000 }, { id:'community', name:`👥 ${t('lifelineCommunity')}`, desc:'增加1次', price:3000 }, { id:'switch', name:`🔄 ${t('lifelineSwitch')}`, desc:'增加1次', price:4000 } ];
+      let html = `<div class="modal-overlay"><div class="modal-box" style="max-width:430px;"><h2 style="color:#ffd966;">🛒 ${t('shopTitle')}</h2><p>${t('shopBalance')}: <b>R$ ${walletBalance.toLocaleString()}</b></p>`;
+      items.forEach(item => { html += `<div class="shop-item"><div><b>${item.name}</b><br><small>${item.desc}</small></div><div><button class="primary-btn" onclick="buyItem('${item.id}',${item.price})">R$ ${item.price} ${t('buyBtn')}</button></div></div>`; });
+      html += `<button class="secondary-btn" id="closeShopBtn">${t('lbClose')}</button></div></div>`; $('modalContainer').innerHTML = html; $('closeShopBtn').addEventListener('click', ()=>{ $('modalContainer').innerHTML=''; });
+    };
+    window.buyItem = (id, price) => { if(walletBalance < price) { alert(t('insufficientFunds')); return; } walletBalance -= price; if(id==='fifty') baseFifty++; else if(id==='community') baseCommunity++; else if(id==='switch') baseSwitch++; saveData(); updateWalletDisplay(); updateLifelineButtons(); openShop(); };
+
+    // 排行榜 (已修复)
+    window.openLeaderboard = async () => {
+      $('modalContainer').innerHTML = `<div class="modal-overlay"><div class="modal-box"><p>${t('lbLoading')}</p></div></div>`;
+      try {
+        const snapshot = await db.collection('leaderboard').orderBy('walletBalance', 'desc').limit(50).get();
+        let rows = '';
+        if (snapshot.empty) {
+          rows = `<p style="color:#a0aabb; padding:1rem;">${t('lbNoData')}</p>`;
+        } else {
+          let rank = 1;
+          snapshot.forEach(doc => {
+            const d = doc.data();
+            rows += `<div class="leaderboard-row"><span><b>#${rank}</b> ${d.name || '?'}</span><span>💰 ${(d.walletBalance || 0).toLocaleString()}</span><span>🏅 ${d.wins || 0}</span></div>`;
+            rank++;
+          });
+        }
+        const html = `<div class="modal-overlay" id="lbModal"><div class="modal-box" style="max-width:500px;">
+          <h2 style="color:#ffd966;">🏆 ${t('lbTitle')}</h2>
+          <div style="margin:0.5rem 0; max-height:60vh; overflow-y:auto;">${rows}</div>
+          <p style="font-size:0.8rem; margin:0.5rem 0;">${t('lbYour')}: R$ ${walletBalance.toLocaleString()} | ${wins} 胜</p>
+          <div style="display:flex; gap:0.8rem; justify-content:center;">
+            <button class="primary-btn" id="uploadScoreBtn">📤 ${t('lbUpload')}</button>
+            <button class="secondary-btn" id="closeLbBtn">${t('lbClose')}</button>
+          </div>
+        </div></div>`;
+        $('modalContainer').innerHTML = html;
+        document.getElementById('closeLbBtn').addEventListener('click', () => { $('modalContainer').innerHTML = ''; });
+        document.getElementById('uploadScoreBtn').addEventListener('click', uploadScore);
+      } catch (e) {
+        console.error(e);
+        $('modalContainer').innerHTML = `<div class="modal-overlay"><div class="modal-box"><h3>${t('failsafeTitle')}</h3><p style="color:#e74c3c;">${t('failsafeMsg')}</p><button class="secondary-btn" onclick="document.getElementById('modalContainer').innerHTML=''">${t('lbClose')}</button></div></div>`;
+      }
+    };
+
+    window.uploadScore = async () => {
+      const name = prompt('昵称 (留空保留原名):', playerName || '');
+      if (name !== null) {
+        if (name.trim()) playerName = name.trim();
+        saveData();
+        if (!auth.currentUser) {
+          try { await auth.signInAnonymously(); } catch (e) { alert(t('lbUploadFail')); return; }
+        }
+        try {
+          await db.collection('leaderboard').doc(auth.currentUser.uid).set({
+            uid: auth.currentUser.uid,
+            name: playerName || '匿名',
+            walletBalance,
+            wins,
+            timestamp: firebase.firestore.FieldValue.serverTimestamp()
+          });
+          alert(t('lbUploadSuccess'));
+          openLeaderboard();
+        } catch (e) {
+          alert(t('lbUploadFail') + ': ' + e.message);
+        }
+      }
+    };
+
+    // 管理员清榜
+    $('walletDisplay').addEventListener('click', () => {
+      adminClickCount++;
+      if (adminClickCount >= 3) { adminClickCount = 0; const pwd = prompt(t('adminPrompt')); if (pwd === ADMIN_PASSWORD) { if (confirm(t('adminConfirm'))) { db.collection('leaderboard').get().then(snapshot => { const batch = db.batch(); snapshot.forEach(doc => batch.delete(doc.ref)); return batch.commit(); }).then(() => alert(t('adminCleared'))).catch(e => alert(t('adminClearFail') + e.message)); } } else if (pwd !== null) alert(t('adminWrongPwd')); }
+      setTimeout(() => { if (adminClickCount > 0) adminClickCount = 0; }, 2000);
+    });
+
+    // 奖金表
+    function renderInlinePrizeTable() { let rows = ''; for(let i=0;i<PRIZE_LADDER.length;i++) rows += `<tr class="${gameActive&&i===currentIndex?'highlight':''}"><td>Q${i+1} ${SAFE_INDICES.includes(i)?'🔒':''}</td><td>R$ ${PRIZE_LADDER[i].toLocaleString()}</td></tr>`; if ($('inlinePrizeTable')) $('inlinePrizeTable').innerHTML = `<table class="prize-table"><thead><tr><th>#</th><th>Prize</th></tr></thead><tbody>${rows}</tbody></table>`; }
+    window.showPrizeTablePopup = () => { let rows = ''; for(let i=0;i<PRIZE_LADDER.length;i++) rows += `<tr><td>Q${i+1}</td><td>R$ ${PRIZE_LADDER[i].toLocaleString()}</td></tr>`; $('modalContainer').innerHTML = `<div class="modal-overlay"><div class="modal-box"><h3>💰 Prize Ladder</h3><table class="prize-table">${rows}</table><button class="primary-btn" onclick="document.getElementById('modalContainer').innerHTML=''">${t('lbClose')}</button></div></div>`; };
+    window.togglePrizeTableMode = () => { if(prizeTableMode==='popup') { prizeTableMode='inline'; if($('inlinePrizeTable'))$('inlinePrizeTable').style.display='block'; safeSetText('lblTogglePrize', '取消固定'); renderInlinePrizeTable(); } else { prizeTableMode='popup'; if($('inlinePrizeTable'))$('inlinePrizeTable').style.display='none'; safeSetText('lblTogglePrize', t('togglePrize')); } };
+
+    function applyTranslations() {
+      safeSetText('walletLabel', t('wallet')); safeSetText('btnEmailLbl', t('email')); safeSetText('btnSignOutLbl', t('signOut'));
+      safeSetText('lblQuestionPrefix', t('questionPrefix')); safeSetText('lblQuestionSuffix', t('questionSuffix'));
+      safeSetText('lblCommunity', t('community')); safeSetText('lblSwitch', t('switch'));
+      safeSetText('btnWalkAwayLbl', t('walkAway')); safeSetText('btnStartLbl', t(gameActive ? 'continue' : 'start'));
+      safeSetText('btnShopLbl', t('shop')); safeSetText('btnRankLbl', t('rank'));
+      safeSetText('lblSafeLines', t('safeLines')); safeSetText('lblTogglePrize', t('togglePrize'));
+      safeSetText('lblViewPrize', t('viewPrize')); safeSetText('prizeLabel', t('prizeLabel'));
+      updateWalletDisplay(); if (!gameActive) safeSetText('questionText', t('readyText'));
+    }
+
+    window.switchLanguage = (lang) => {
+      if (gameActive && !confirm(t('langChangeRestart'))) return;
+      if (gameActive) resetGame();
+      currentLang = lang; localStorage.setItem('roblox_trivia_lang', lang);
+      questionQueue = getMain().map(q=>({...q})); usedQuestionIds = new Set(questionQueue.map(q=>q.id));
+      applyTranslations(); updateUI(); if (!gameActive) $('optionsContainer').innerHTML = '';
+      document.getElementById('langSelect').value = lang;
+    };
+
+    loadData(); questionQueue = getMain().map(q=>({...q})); usedQuestionIds = new Set(questionQueue.map(q=>q.id));
+    updateWalletDisplay(); auth.signInAnonymously().catch(()=>{}); resetGame(); applyTranslations();
+    document.getElementById('langSelect').value = currentLang;
+  })();
+</script>
+</body>
+</html>
